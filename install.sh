@@ -12,6 +12,9 @@ set -euo pipefail
 REPO_RAW="https://raw.githubusercontent.com/recallsync/email-verifier/main/deploy"
 INSTALL_SCRIPT_RAW="https://raw.githubusercontent.com/recallsync/email-verifier/main/install.sh"
 DEFAULT_DIR="email-verifier"
+HUB_IMAGE="${DOCKER_IMAGE:-envisiontechai/fusionsyncai-email-verifier}"
+APP_IMAGE="${HUB_IMAGE}:latest"
+POSTGRES_IMAGE="${HUB_IMAGE}:postgres-16"
 HEALTH_TIMEOUT=120
 TTY_DEVICE="/dev/tty"
 
@@ -129,6 +132,27 @@ compose_cmd() {
   docker "${args[@]}" "$@"
 }
 
+# One compose file for all OSes. Hub images are multi-arch (amd64 + arm64); Docker picks
+# the right variant. Some Windows Docker builds ask for linux/amd64/v3 — retry with
+# an explicit linux/amd64 pull when compose pull fails (installer-only; users edit nothing).
+pull_images() {
+  if compose_cmd pull; then
+    return 0
+  fi
+  err "Pull failed (common on Windows: linux/amd64/v3). Retrying..."
+  docker pull --platform linux/amd64 "${APP_IMAGE}"
+  docker pull --platform linux/amd64 "${POSTGRES_IMAGE}"
+}
+
+reset_postgres_data_if_fresh_install() {
+  if [[ ! -d data/postgres ]]; then
+    return 0
+  fi
+  info "Removing old database data (required after password change or failed install)..."
+  compose_cmd down --remove-orphans 2>/dev/null || true
+  rm -rf data/postgres
+}
+
 wait_for_health() {
   local port="${APP_PORT:-5050}"
   local url="http://localhost:${port}/health"
@@ -203,7 +227,7 @@ main() {
 
   if [[ "$update_only" -eq 1 ]]; then
     info "Pulling latest images..."
-    compose_cmd pull
+    pull_images
     compose_cmd up -d
     wait_for_health || true
     info ""
@@ -265,11 +289,17 @@ main() {
   } > .env
   chmod 600 .env
 
+  reset_postgres_data_if_fresh_install
+
   info "Pulling Docker images (this may take a few minutes)..."
-  compose_cmd pull
+  pull_images
 
   info "Starting services..."
-  compose_cmd up -d
+  if ! compose_cmd up -d; then
+    err "Services failed to start. Check: docker compose logs postgres"
+    err "If postgres is unhealthy, ensure data/postgres was cleared and retry install."
+    exit 1
+  fi
 
   wait_for_health || true
 

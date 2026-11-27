@@ -132,6 +132,8 @@ docker compose -f docker-compose.yml -f docker-compose.ngrok.yml up -d
 
 | Issue | What to try |
 |---|---|
+| `no matching manifest for linux/amd64/v3` | Re-run the installer (`curl … install.sh \| bash`) or: `docker pull --platform linux/amd64 envisiontechai/fusionsyncai-email-verifier:latest` and `:postgres-16`, then `docker compose up -d` |
+| `email-verifier-db is unhealthy` | `docker compose logs postgres` — then `docker compose down`, `rm -rf data/postgres`, `docker compose up -d` (password is in `.env`) |
 | App won't start | `docker compose logs app` — check Docker Desktop is running |
 | All emails **Risky** | Port 25 may be blocked (common on VPS) |
 | Port 5050 in use | Set `APP_PORT=5051` in `.env`, then `docker compose up -d` |

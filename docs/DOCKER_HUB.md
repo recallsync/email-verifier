@@ -53,6 +53,11 @@ Local docs (`README.md`, `INSTRUCTIONS.md`) are placed in your install folder â€
 | `latest` | App (Flask API + React UI + background processor) |
 | `postgres-16` | PostgreSQL 16 with pg_cron |
 
+Each tag is a **multi-architecture manifest** (`linux/amd64` and `linux/arm64`). The same
+`docker-compose.yml` works on Windows, Linux, and macOS (Intel or Apple Silicon); Docker
+selects the matching architecture. You do not ship separate compose files per OS â€” only
+publish both architectures when running `./scripts/publish.sh` (requires `docker buildx`).
+
 ### Requirements
 
 - Docker Compose v2
